@@ -1,0 +1,67 @@
+name: Build NIGHTFALL for Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "project.godot"
+      - "main.gd"
+      - "main.tscn"
+      - "export_presets.cfg"
+      - ".github/workflows/windows-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.7.2 and export templates
+        shell: pwsh
+        run: |
+          $version = "4.7.2"
+          $root = Join-Path $env:RUNNER_TEMP "godot"
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$version-stable/Godot_v$version-stable_win64.exe.zip" -OutFile (Join-Path $root "godot.zip")
+          Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$version-stable/Godot_v$version-stable_export_templates.tpz" -OutFile (Join-Path $root "templates.tpz")
+          Expand-Archive (Join-Path $root "godot.zip") (Join-Path $root "engine") -Force
+          tar -xf (Join-Path $root "templates.tpz") -C $root
+          $templateDir = Join-Path $env:APPDATA "Godot\export_templates\$version.stable"
+          New-Item -ItemType Directory -Force -Path $templateDir | Out-Null
+          Copy-Item (Join-Path $root "templates\*") $templateDir -Recurse -Force
+          $editor = Get-ChildItem (Join-Path $root "engine") -Filter "*console.exe" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $editor) { throw "Godot console editor was not found in the official archive." }
+          "GODOT_EDITOR=$editor" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Validate and export game
+        shell: pwsh
+        run: |
+          & $env:GODOT_EDITOR --headless --path . --editor --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          & $env:GODOT_EDITOR --headless --path . --export-release "Windows Desktop" build/NIGHTFALL.exe
+          if ($LASTEXITCODE -ne 0) { throw "Windows export failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path build/NIGHTFALL.exe)) { throw "Expected build/NIGHTFALL.exe was not created." }
+
+      - name: Upload downloadable Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NIGHTFALL-Windows-x64
+          path: build/NIGHTFALL.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME build/NIGHTFALL.exe --title "NIGHTFALL $env:GITHUB_REF_NAME" --generate-notes
+
+
