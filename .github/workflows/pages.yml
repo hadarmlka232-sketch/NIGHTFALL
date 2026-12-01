@@ -1,0 +1,38 @@
+name: Publish NIGHTFALL browser demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web-demo/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish-demo:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Package browser demo
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-demo
+      - name: Publish demo
+        id: deployment
+        uses: actions/deploy-pages@v4
+
