@@ -42,11 +42,19 @@ jobs:
       - name: Validate and export game
         shell: pwsh
         run: |
-          & $env:GODOT_EDITOR --headless --path . --editor --quit
-          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE" }
+          $validation = & $env:GODOT_EDITOR --headless --path . --editor --quit 2>&1
+          $validation
+          $parseErrors = $validation | Select-String -Pattern "SCRIPT ERROR:|ERROR: Failed to load script"
+          if ($LASTEXITCODE -ne 0 -or $parseErrors) { throw "Godot project validation failed. $parseErrors" }
+          $smoke = & $env:GODOT_EDITOR --headless --path . --quit-after 3 2>&1
+          $smoke
+          $runtimeErrors = $smoke | Select-String -Pattern "SCRIPT ERROR:|ERROR: Failed to load script|ERROR: Condition"
+          if ($LASTEXITCODE -ne 0 -or $runtimeErrors) { throw "Godot scene smoke run failed. $runtimeErrors" }
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          & $env:GODOT_EDITOR --headless --path . --export-release "Windows Desktop" build/NIGHTFALL.exe
-          if ($LASTEXITCODE -ne 0) { throw "Windows export failed with exit code $LASTEXITCODE" }
+          $export = & $env:GODOT_EDITOR --headless --path . --export-release "Windows Desktop" build/NIGHTFALL.exe 2>&1
+          $export
+          $exportErrors = $export | Select-String -Pattern "SCRIPT ERROR:|ERROR: Failed to load script"
+          if ($LASTEXITCODE -ne 0 -or $exportErrors) { throw "Windows export failed. $exportErrors" }
           if (-not (Test-Path build/NIGHTFALL.exe)) { throw "Expected build/NIGHTFALL.exe was not created." }
 
       - name: Upload downloadable Windows build
@@ -55,6 +63,14 @@ jobs:
           name: NIGHTFALL-Windows-x64
           path: build/NIGHTFALL.exe
           if-no-files-found: error
+
+      - name: Publish initial GitHub Release
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.0 build/NIGHTFALL.exe --target $env:GITHUB_SHA --title "NIGHTFALL v0.1.0" --generate-notes
 
       - name: Publish GitHub Release for version tags
         if: startsWith(github.ref, 'refs/tags/v')
