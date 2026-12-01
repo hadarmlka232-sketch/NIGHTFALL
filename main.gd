@@ -751,7 +751,7 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(enemy):
 			enemies.erase(enemy)
 			continue
-		var dist := enemy.global_position.distance_to(player.global_position)
+		var dist: float = enemy.global_position.distance_to(player.global_position)
 		var alerted: bool = bool(enemy.get_meta("alert"))
 		if float(enemy.get_meta("stunned", 0.0)) > 0:
 			enemy.set_meta("stunned", maxf(0.0, float(enemy.get_meta("stunned")) - delta))
@@ -759,7 +759,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if dist < 24 or (alerted and dist < 42):
 			enemy.set_meta("alert", true)
-			var direction := (player.global_position - enemy.global_position).normalized()
+			var direction: Vector3 = (player.global_position - enemy.global_position).normalized()
 			direction.y = 0
 			enemy.look_at(Vector3(player.global_position.x, enemy.global_position.y, player.global_position.z), Vector3.UP)
 			var e_speed := float(enemy.get_meta("speed")) * (0.68 if is_crouching else 1.0)
@@ -881,7 +881,7 @@ func _interact() -> void:
 	# המדענים והזריקה: לאחר מציאת רמז בבית החולים, מתקדמת עלילה ליד אזורי העיר.
 	if mission_stage >= 2 and rescued < 4 and player.global_position.distance_to(Vector3(-34, 0, -4)) < 13:
 		var scientist_names := ["דן", "ארי", "לירוי", "רון"]
-		var scientist := scientist_names[mini(rescued, 3)]
+		var scientist: String = scientist_names[mini(rescued, 3)]
 		rescued += 1
 		_show_notice(scientist + ": המשימה שלנו מסוכנת.\nאתה: אעשה הכול כדי להחזיר את המשפחה שלי.\nהמדענים מצטרפים. רון: הרוב כבר החליט.", 6)
 		items["זריקה רפואית"] = int(items.get("זריקה רפואית", 0)) + 1
